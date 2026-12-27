@@ -1,0 +1,14 @@
+[
+  {"query": "What lookback window is used for the rolling mean and standard deviation of the Bollinger z-score?", "doc_id": "01_bollinger_mean_reversion", "section": "Signal Construction"},
+  {"query": "When does the Bollinger mean reversion strategy open a long position?", "doc_id": "01_bollinger_mean_reversion", "section": "Trading Rules"},
+  {"query": "What is the stop-loss rule for the z-score strategy?", "doc_id": "01_bollinger_mean_reversion", "section": "Trading Rules"},
+  {"query": "How is the hedge ratio between the two assets estimated?", "doc_id": "02_ou_pairs_trading", "section": "Spread Construction"},
+  {"query": "How do you compute the half-life of mean reversion from the Ornstein-Uhlenbeck parameters?", "doc_id": "02_ou_pairs_trading", "section": "Ornstein-Uhlenbeck Dynamics"},
+  {"query": "What s-score levels open and close the pairs trade?", "doc_id": "02_ou_pairs_trading", "section": "Trading Rules"},
+  {"query": "What lookback period defines the time series momentum signal?", "doc_id": "03_time_series_momentum", "section": "Momentum Signal"},
+  {"query": "How is the position scaled to a volatility target in the trend strategy?", "doc_id": "03_time_series_momentum", "section": "Position Sizing"},
+  {"query": "How is ex-ante variance estimated with exponential weights and what is the center of mass?", "doc_id": "03_time_series_momentum", "section": "Ex-Ante Volatility Estimate"},
+  {"query": "Which features does the logistic regression use to predict next-day direction?", "doc_id": "04_ml_direction_logistic", "section": "Features and Labels"},
+  {"query": "How often is the classifier refit and how long is the rolling training window?", "doc_id": "04_ml_direction_logistic", "section": "Training Schedule"},
+  {"query": "What predicted probability thresholds trigger long and short positions?", "doc_id": "04_ml_direction_logistic", "section": "Trading Rules"}
+]

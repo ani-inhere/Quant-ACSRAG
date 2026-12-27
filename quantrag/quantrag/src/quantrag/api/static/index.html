@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantRAG</title>
+<style>
+  :root { --ink: #1b1f24; --muted: #667085; --line: #e4e7ec; --ok: #1a7f37; --warn: #b54708; --bad: #b42318; --accent: #2e5bff; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); margin: 0; background: #fafbfc; }
+  header { padding: 18px 28px; border-bottom: 1px solid var(--line); background: #fff; display: flex; justify-content: space-between; align-items: baseline; }
+  header h1 { font-size: 18px; margin: 0; }
+  header small { color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 24px; padding: 24px 28px; max-width: 1280px; margin: 0 auto; }
+  textarea { width: 100%; min-height: 84px; font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 18px; }
+  select, input, button { font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  button { background: var(--accent); color: #fff; border: 0; cursor: pointer; }
+  button.secondary { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 0; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; }
+  ol.steps { list-style: none; padding: 0; margin: 0; }
+  ol.steps li { padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 13px; }
+  ol.steps b { display: inline-block; min-width: 110px; }
+  .muted { color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; color: #fff; }
+  .verified { background: var(--ok); } .unverified { background: var(--warn); } .abstained { background: var(--muted); }
+  ul.sources { padding-left: 18px; margin: 0; font-size: 13px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><h1>QuantRAG <small>corrective, self-verifying RAG for quant research</small></h1><small id="health">checking...</small></header>
+<main>
+  <section>
+    <textarea id="question" placeholder="Implement the Ornstein-Uhlenbeck pairs trading strategy from the paper as a backtest class."></textarea>
+    <div class="controls">
+      <select id="intent"><option value="">auto route</option><option value="explain">explain</option><option value="implement">implement</option></select>
+      <select id="interface"><option value="">no backtest check</option><option value="single">single asset (on_data)</option><option value="portfolio">portfolio (on_bar)</option></select>
+      <input id="key" type="password" placeholder="API key (optional)">
+      <button id="ask">Ask</button>
+      <button id="ingest" class="secondary">Ingest data folder</button>
+    </div>
+    <div class="card"><h2>Answer <span id="status"></span></h2><pre id="answer" class="muted">Ask a question about the indexed papers.</pre></div>
+    <div class="card"><h2>Verification</h2><pre id="verification" class="muted">-</pre></div>
+  </section>
+  <aside>
+    <div class="card"><h2>Pipeline</h2><ol id="steps" class="steps"><li class="muted">waiting</li></ol></div>
+    <div class="card"><h2>Sources</h2><ul id="sources" class="sources"><li class="muted">none yet</li></ul></div>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const headers = () => ({ "Content-Type": "application/json", ...($("key").value ? { "X-API-Key": $("key").value } : {}) });
+
+function describe(step) {
+  const skip = new Set(["type", "step", "ms"]);
+  return Object.entries(step).filter(([k]) => !skip.has(k)).map(([k, v]) => `${k}=${Array.isArray(v) ? v.length : v}`).join("  ");
+}
+
+async function refreshHealth() {
+  try {
+    const h = await (await fetch("/readyz")).json();
+    $("health").textContent = `${h.llm_model} ${h.llm ? "online" : "offline"} · ${h.documents} docs · ${h.chunks} chunks · offline guard ${h.offline_guard ? "on" : "off"}`;
+  } catch { $("health").textContent = "server unreachable"; }
+}
+
+function render(result) {
+  $("answer").textContent = result.answer || "";
+  $("answer").classList.remove("muted");
+  $("status").innerHTML = `<span class="badge ${result.status}">${result.status}</span>`;
+  const v = result.verification || {};
+  const lines = [`passed: ${v.passed}`, `citations: ${(v.citations || []).join(", ") || "-"}`];
+  if (v.parameters) lines.push(`parameters checked: ${v.parameters.checked}, unsupported: ${v.parameters.unsupported.length}`);
+  if (v.execution) lines.push(`sandbox: ${v.execution.ok ? `ran ${v.execution.class || "module"} (sharpe ${v.execution.sharpe ?? "-"})` : v.execution.error}`);
+  (v.issues || []).forEach(i => lines.push(`issue [${i.kind}]: ${i.message}`));
+  lines.push(`retrieval rounds: ${result.retrieval_rounds}, revisions: ${result.revisions}`);
+  $("verification").textContent = lines.join("\n");
+  $("sources").innerHTML = result.sources.map(s => `<li>${s.citation} <span class="muted">(${s.relevance})</span></li>`).join("") || "<li class='muted'>none</li>";
+}
+
+$("ask").onclick = async () => {
+  $("steps").innerHTML = ""; $("answer").textContent = "working..."; $("status").textContent = "";
+  const body = { question: $("question").value, intent: $("intent").value || null, interface: $("interface").value || null };
+  const response = await fetch("/v1/query/stream", { method: "POST", headers: headers(), body: JSON.stringify(body) });
+  if (!response.ok) { $("answer").textContent = `Error ${response.status}: ${await response.text()}`; return; }
+  const reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read(); if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split(/\r?\n\r?\n/); buffer = frames.pop();
+    for (const frame of frames) {
+      const data = frame.split(/\r?\n/).filter(l => l.startsWith("data:")).map(l => l.slice(5).trim()).join("");
+      if (!data) continue;
+      const event = JSON.parse(data);
+      if (event.type === "step") $("steps").insertAdjacentHTML("beforeend", `<li><b>${event.step}</b><span class="muted">${event.ms} ms</span><br>${describe(event)}</li>`);
+      else render(event);
+    }
+  }
+  refreshHealth();
+};
+
+$("ingest").onclick = async () => {
+  const job = await (await fetch("/v1/documents/ingest", { method: "POST", headers: headers(), body: "{}" })).json();
+  $("health").textContent = `ingest job ${job.status}...`;
+  const poll = setInterval(async () => {
+    const j = await (await fetch(`/v1/jobs/${job.job_id}`, { headers: headers() })).json();
+    if (j.status === "done" || j.status === "failed") { clearInterval(poll); refreshHealth(); }
+  }, 1000);
+};
+
+refreshHealth();
+</script>
+</body>
+</html>

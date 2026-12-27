@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quantrag"
+version = "2.0.0"
+description = "Offline corrective, self-verifying RAG that turns quant research papers into verified backtest code."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scikit-learn>=1.4",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "httpx>=0.27",
+    "qdrant-client>=1.12",
+    "langgraph>=1.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "sse-starlette>=2.1",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+models = ["fastembed>=0.6"]
+pdf = ["marker-pdf>=1.0"]
+stats = ["statsmodels>=0.14"]
+backtrader = ["backtrader>=1.9"]
+dev = ["pytest>=8", "ruff>=0.6", "nbformat>=5.10", "nbclient>=0.10", "ipykernel>=6"]
+
+[project.scripts]
+quantrag = "quantrag.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+quantrag = ["api/static/*.html", "evaluation/datasets/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "B905", "E741", "SIM108", "SIM905"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/quantrag/llm/prompts.py" = ["E501"]
